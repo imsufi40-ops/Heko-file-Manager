@@ -1,0 +1,159 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Heko File Manager</title>
+<meta name="claude:search" content="Heko File Manager v16.6: a single-file file manager app with 120 preloaded folders, a password-protected vault to import and export photos, videos and audio, demo accounts with profile photo, password recovery, and 20 switchable themes.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:linear-gradient(135deg,#0f2027,#2c5364);--card:rgba(255,255,255,.12);--tx:#fff;--ac:#ffb703;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{font-family:system-ui,sans-serif;color:var(--tx);background:var(--bg) fixed;background-size:cover}
+#app{max-width:720px;margin:auto;padding:14px}
+header{display:flex;align-items:center;justify-content:space-between}
+.hr{display:flex;gap:8px;align-items:center}
+.logo{display:flex;align-items:center;font:800 30px/1 system-ui;letter-spacing:1px}
+.logo .o{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border:4px solid var(--ac);border-radius:50%;font:700 13px 'Noto Nastaliq Urdu','Noto Naskh Arabic',serif;color:var(--ac);margin:0 2px;direction:rtl}
+.sub{font-size:12px;opacity:.8;margin:2px 0 10px}
+button{font:inherit;color:inherit;background:var(--card);border:0;border-radius:12px;padding:10px 14px;cursor:pointer;backdrop-filter:blur(8px)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.p{background:var(--ac);color:#111;font-weight:700}
+button.w{display:block;width:100%;margin:6px 0;text-align:left}
+.crumb{margin:8px 0;font-size:14px;opacity:.9}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:10px}
+.it{background:var(--card);border-radius:14px;padding:12px 6px;text-align:center;cursor:pointer;backdrop-filter:blur(8px);word-break:break-word;font-size:12px}
+.it .i{font-size:36px}.it small{display:block;opacity:.7}
+.list .row{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--card);border-radius:12px;padding:10px;margin:6px 0;font-size:14px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:20px;z-index:9}
+.modal.on{display:flex}.box{background:#1b2430;border-radius:18px;padding:20px;max-width:380px;width:100%;max-height:90vh;overflow:auto}
+.box h3{margin-top:0}.box label{display:block;font-size:13px;opacity:.85;margin-top:8px}
+.box input,.box select,.box textarea,.card input{width:100%;padding:12px;border-radius:10px;border:0;margin:6px 0;font:inherit}
+.box select,.box textarea{background:#fff;color:#111}
+.themes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}.th{height:54px;border-radius:10px;cursor:pointer;border:2px solid transparent}
+.err{color:#ff7b7b;font-size:13px;min-height:16px}
+.card{background:var(--card);border-radius:18px;padding:18px;backdrop-filter:blur(8px);margin-top:10px}.two{display:flex;gap:8px}
+#toast{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:50%;transform:translate(-50%,-150%);width:min(92%,420px);background:#fff;color:#111;border-radius:16px;padding:12px 14px;box-shadow:0 8px 30px rgba(0,0,0,.4);transition:.4s;z-index:20;font-size:14px}#toast.on{transform:translate(-50%,0)}
+.bar{height:8px;border-radius:8px;background:rgba(255,255,255,.2);overflow:hidden;margin-top:18px}.bar i{display:block;height:100%;width:0;background:var(--ac);transition:width .1s}
+.row{flex-wrap:wrap}.tabs{display:flex;gap:8px;margin:8px 0}.thumb{width:44px;height:44px;border-radius:8px;object-fit:cover}
+.av{width:38px;height:38px;border-radius:50%;object-fit:cover;background:var(--ac);color:#111;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden}
+.av.big{width:96px;height:96px;font-size:38px;margin:0 auto 10px;cursor:default}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.12);font-size:14px;word-break:break-word}.kv span:first-child{opacity:.7}
+a.fg{color:var(--ac);font-size:14px}
+</style></head><body><div id="app">
+<header><div><div class="logo">H<span>E</span>K<span class="o">ہیکو</span></div><div class="sub" id="sub">Heko File Manager • ہیکو فائل مینیجر</div></div><div class="hr"><div id="av"></div><button id="menu" onclick="menu()">⋮</button></div></header>
+<div id="view"></div></div>
+<div id="toast"></div><div class="modal" id="m"><div class="box" id="mb"></div></div>
+<input type="file" id="pick" multiple accept="image/*,video/*,audio/*,*/*" hidden>
+<input type="file" id="ph" accept="image/*" hidden onchange="setPhoto(this)">
+<script>
+const $=s=>document.querySelector(s);
+const NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+const Heko=NATIVE?Capacitor.registerPlugin("Heko"):null;
+const srcOf=v=>v.p?Capacitor.convertFileSrc(v.p):URL.createObjectURL(v.b);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const THEMES=[["Sunset","linear-gradient(135deg,#ff512f,#dd2476)"],["Ocean","linear-gradient(135deg,#0f2027,#2c5364)"],["Aurora","linear-gradient(135deg,#00c6ff,#0072ff)"],["Forest","linear-gradient(135deg,#134e5e,#71b280)"],["Mountain","linear-gradient(180deg,#2c3e50,#bdc3c7)"],["Snow Peak","linear-gradient(180deg,#e6dada,#274046)"],["Desert","linear-gradient(135deg,#f7971e,#ffd200)"],["Lion","linear-gradient(135deg,#c79081,#dfa579)"],["Tiger","linear-gradient(135deg,#f12711,#f5af19)"],["Panda","linear-gradient(135deg,#000,#434343)"],["Midnight","#0b132b"],["Solid Red","#a4161a"],["Solid Green","#14532d"],["Solid Blue","#1d4ed8"],["Solid Purple","#5b21b6"],["Rose","linear-gradient(135deg,#ee9ca7,#ffdde1)"],["Neon","linear-gradient(135deg,#0f0c29,#302b63,#24243e)"],["Mint","linear-gradient(135deg,#00b09b,#96c93d)"],["Lava","linear-gradient(135deg,#870000,#190a05)"],["Sky","linear-gradient(135deg,#89f7fe,#66a6ff)"]];
+const BASE=["Documents","Pictures","Downloads","Music","Important Files","Videos","Camera","WhatsApp","Screenshots","Movies","Books","Work","School","Backup","Apps","Games","Projects","Notes","Design","Travel"];
+const ICON={folder:"📁",file:"📄",vault:"🛡️"};
+let seed=7;const rnd=()=>(seed=(seed*9301+49297)%233280)/233280;
+const names=[];for(let i=0;i<120;i++)names.push(i<BASE.length?BASE[i]:BASE[i%BASE.length]+" "+(Math.floor(i/BASE.length)+1));
+const FS=names.map((n,i)=>{const c=Math.floor(rnd()*11);const f=[];for(let k=0;k<c;k++)f.push({n:`file_${k+1}.txt`,s:k%4+"KB"});return{n,f}});
+FS[4].f=[{n:"notes.txt",s:"0KB"},{n:"list.txt",s:"1KB"},{n:"draft.txt",s:"2KB"},{n:"Dashboard",vault:1},{n:"empty.txt",s:"0KB"},{n:"temp.txt",s:"1KB"}];
+// storage
+const sget=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}},sset=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},sdel=k=>{try{localStorage.removeItem(k)}catch(e){}};
+const hash=async t=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,"0")).join("");
+let MASTER=null;hash("7uw.net123").then(h=>MASTER=h);
+const db=new Promise(r=>{try{const q=indexedDB.open("heko",1);q.onupgradeneeded=()=>q.result.createObjectStore("f",{autoIncrement:true});q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
+const mem=[];
+async function put(o){const d=await db;if(!d){mem.push(o);return}await new Promise(r=>{const t=d.transaction("f","readwrite");t.objectStore("f").add(o);t.oncomplete=r;t.onerror=r})}
+async function all(){const d=await db;if(!d)return mem.map((v,i)=>({k:i,v}));return new Promise(r=>{const o=[],t=d.transaction("f").objectStore("f").openCursor();t.onsuccess=e=>{const c=e.target.result;if(c){o.push({k:c.key,v:c.value});c.continue()}else r(o)};t.onerror=()=>r(o)})}
+async function del(k){const d=await db;if(!d){mem.splice(k,1);return}await new Promise(r=>{const t=d.transaction("f","readwrite");t.objectStore("f").delete(k);t.oncomplete=r})}
+// ui
+function theme(i){document.body.style.background=THEMES[i][1];document.body.style.backgroundAttachment="fixed";sset("theme",i)}
+theme(+sget("theme",1));
+let tmr;
+function modal(h){clearInterval(tmr);$("#mb").innerHTML=h;$("#m").classList.add("on")}
+const closeM=()=>{clearInterval(tmr);$("#m").classList.remove("on");$("#mb").innerHTML=""};
+const prof=()=>{try{return JSON.parse(sget("profile"))}catch(e){return null}};
+function hdr(){const p=prof();$("#sub").textContent="Heko File Manager • ہیکو فائل مینیجر"+(p?" • "+p.acct:"");
+$("#av").innerHTML=p?(p.photo?`<img class="av" src="${p.photo}" onclick="account()">`:`<div class="av" onclick="account()">${esc((p.acct||"?")[0].toUpperCase())}</div>`):""}
+// menu
+function menu(){const p=prof();modal(`<h3>Settings</h3>${p?`<button class="w" onclick="account()">👤 Account & Profile</button>`:""}<button class="w" onclick="themes()">🎨 Themes & Backgrounds</button><button class="w" onclick="about()">ℹ️ About This App</button>${p?`<button class="w" onclick="signOutAsk()">🚪 Sign Out</button>`:""}<button class="w" onclick="closeM()">Close</button>`)}
+function themes(){modal(`<h3>Themes & Backgrounds</h3><div class="themes">${THEMES.map((t,i)=>`<div class="th" title="${t[0]}" style="background:${t[1]}" onclick="theme(${i})"></div>`).join("")}</div><p style="font-size:13px;opacity:.8">20 backgrounds: gradients, solids, mountain, animal & more.</p><button onclick="menu()">← Back</button> <button onclick="closeM()">Close</button>`)}
+function account(){const p=prof();if(!p)return;modal(`<h3>Account & Profile</h3>${p.photo?`<img class="av big" src="${p.photo}">`:`<div class="av big">${esc((p.acct||"?")[0].toUpperCase())}</div>`}<div style="text-align:center;margin-bottom:10px"><button onclick="$('#ph').click()">📷 ${p.photo?"Change":"Add"} Photo</button></div>
+<div class="kv"><span>Account name</span><span>${esc(p.acct)}</span></div><div class="kv"><span>Name</span><span>${esc(p.first+" "+p.last)}</span></div><div class="kv"><span>Age</span><span>${esc(p.age)}</span></div><div class="kv"><span>Email</span><span>${esc(p.email)}</span></div><div class="kv"><span>Phone</span><span>${esc(p.phone)}</span></div><br><button onclick="menu()">← Back</button> <button onclick="closeM()">Close</button>`)}
+function setPhoto(inp){const f=inp.files[0];inp.value="";if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=c.height=160;const x=c.getContext("2d"),s=Math.min(im.width,im.height);x.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,160,160);const p=prof();p.photo=c.toDataURL("image/jpeg",.8);sset("profile",JSON.stringify(p));hdr();account()};im.src=r.result};r.readAsDataURL(f)}
+function signOutAsk(){modal(`<h3>Sign Out</h3><p>Do you want to sign out of this account?</p><button onclick="menu()">Cancel</button> <button class="p" onclick="signOut()">Sign Out</button>`)}
+function signOut(){sdel("profile");closeM();hdr();signup()}
+function about(){modal(`<h3>About This App</h3><div class="kv"><span>App</span><span>Heko File Manager</span></div><div class="kv"><span>Version</span><span>16.6</span></div><div class="kv"><span>Created by</span><span>Muhammad Yasir Naqshbandi</span></div>
+<p style="font-size:14px;line-height:1.5">Muhammad Yasir Naqshbandi is a teacher with a strong interest in physics and web development. He is a web designer (not a hacker) who builds useful, informative tools, and he serves people in many ways. In sha Allah, more apps will follow.</p>
+<p style="font-size:14px;line-height:1.5"><b>What you can do:</b><br>• Browse 120 folders<br>• Lock files in a password-protected vault<br>• Import photos, videos, audio and files<br>• Play media inside the app<br>• Export or save files back to your gallery<br>• Pick from 20 themes</p><button onclick="menu()">← Back</button> <button onclick="closeM()">Close</button>`)}
+// files
+let path=null;
+function home(){path=null;$("#view").innerHTML=`<div class="crumb">Internal Storage • ${FS.length} folders</div><div class="grid">${FS.map((f,i)=>`<div class="it" onclick="openF(${i})"><div class="i">📁</div>${f.n}<small>${f.f.length} files</small></div>`).join("")}</div>`}
+function openF(i){path=i;const f=FS[i];$("#view").innerHTML=`<div class="crumb"><button onclick="home()">← Back</button> &nbsp;${f.n}</div><div class="grid">${f.f.length?f.f.map((x,j)=>`<div class="it" onclick="${x.vault?'warn()':''}"><div class="i">${x.vault?ICON.vault:ICON.file}</div>${x.n}<small>${x.vault?"Vault":x.s}</small></div>`).join(""):'<p>Empty folder</p>'}</div>`}
+function warn(){modal(`<h3>⚠️ Warning</h3><p>This area may be harmful if misused. Do you want to continue?</p><button onclick="closeM()">Cancel</button> <button class="p" onclick="askPw()">OK</button>`)}
+// vault password, lockout and recovery
+const lockLeft=()=>Math.max(0,Math.ceil((+sget("lock",0)-Date.now())/1000));
+function startLock(){clearInterval(tmr);const run=()=>{const l=lockLeft(),e=$("#e"),b=$("#ub");if(!e){clearInterval(tmr);return}if(l>0){e.textContent=`Too many wrong attempts. Try again in ${l}s`;if(b)b.disabled=true}else{clearInterval(tmr);e.textContent="";if(b)b.disabled=false}};run();tmr=setInterval(run,500)}
+function askPw(){const has=sget("pw");modal(has?`<h3>Enter Password</h3><input type="password" id="p1" placeholder="Password or Master Key"><div class="err" id="e"></div><button class="p" id="ub" onclick="login()">Unlock</button><p><a href="#" class="fg" onclick="forgot();return false">Forgot Password?</a></p>`:`<h3>Create Password</h3><input type="password" id="p1" placeholder="New password"><input type="password" id="p2" placeholder="Confirm password"><div class="err" id="e"></div><button class="p" onclick="create()">Save</button>`);if(has&&lockLeft()>0)startLock()}
+async function create(){const a=$("#p1").value,b=$("#p2").value;if(a.length<4)return $("#e").textContent="Use at least 4 characters";if(a!==b)return $("#e").textContent="Passwords do not match";sset("pw",await hash(a));closeM();vault()}
+async function login(){if(lockLeft()>0)return startLock();const h=await hash($("#p1").value);
+if(h===sget("pw")||h===MASTER){sset("fails",0);closeM();vault();return}
+const f=+sget("fails",0)+1;
+if(f>=3){sset("fails",0);sset("lock",Date.now()+60000);$("#p1").value="";startLock()}else{sset("fails",f);$("#e").textContent=`Wrong password (${3-f} attempt${3-f>1?"s":""} left)`}}
+const REL=`<option value="">Select…</option><option>Father</option><option>Son</option><option>Brother</option><option>Cousin</option><option>Uncle</option><option>Relative</option><option>Student</option><option>Friend</option><option>Colleague</option><option>Other</option>`;
+function forgot(){modal(`<h3>🔑 Forgot Password</h3><p>To recover your password you must get permission from the administrator, <b>Muhammad Yasir Naqshbandi</b>.</p><button onclick="askPw()">Cancel</button> <button class="p" onclick="fForm()">I Have Permission</button>`)}
+function fForm(){modal(`<h3>Verification Details</h3>
+<label>Your relation with Muhammad Yasir Naqshbandi</label><select id="f2">${REL}</select>
+<label>Your age</label><input id="f3" type="number" inputmode="numeric" placeholder="Age">
+<label>Why do you need to recover the password?</label><textarea id="f4" rows="2" placeholder="Reason"></textarea>
+<label>Rate this app</label><select id="f5"><option value="">Select…</option><option>⭐ 1</option><option>⭐⭐ 2</option><option>⭐⭐⭐ 3</option><option>⭐⭐⭐⭐ 4</option><option>⭐⭐⭐⭐⭐ 5</option></select>
+<label>Comments about the app (optional)</label><textarea id="f6" rows="2" placeholder="Your feedback"></textarea>
+<div class="err" id="e"></div><button onclick="askPw()">Cancel</button> <button class="p" onclick="fSubmit()">Submit</button>`)}
+function fSubmit(){if([2,3,4,5].some(i=>!$("#f"+i).value.trim()))return $("#e").textContent="Please fill in all required fields";
+sset("recovery",JSON.stringify({rel2:$("#f2").value,age:$("#f3").value,why:$("#f4").value,rate:$("#f5").value,note:$("#f6").value,at:new Date().toISOString()}));
+modal(`<h3>🗝️ Master Key</h3><p>Enter the master key to continue.</p><input type="password" id="mk" placeholder="Master Key"><div class="err" id="e"></div><button onclick="askPw()">Cancel</button> <button class="p" onclick="chkKey()">Verify</button>`)}
+async function chkKey(){if(await hash($("#mk").value)!==MASTER)return $("#e").textContent="Incorrect master key";
+modal(`<h3>Reset Password</h3><input type="password" id="n1" placeholder="New password"><input type="password" id="n2" placeholder="Confirm new password"><div class="err" id="e"></div><button class="p" onclick="doReset()">Reset Password</button>`)}
+async function doReset(){const a=$("#n1").value,b=$("#n2").value;if(a.length<4)return $("#e").textContent="Use at least 4 characters";if(a!==b)return $("#e").textContent="Passwords do not match";
+sset("pw",await hash(a));sset("fails",0);sset("lock",0);closeM();toast("<b>Heko</b><br>Your password has been reset successfully.",3500);vault()}
+// vault
+async function vault(tab="imp"){const items=await all();$("#view").innerHTML=`<div class="crumb"><button onclick="openF(4)">← Back</button> &nbsp;🛡️ Dashboard</div><div class="tabs"><button class="${tab=='imp'?'p':''}" onclick="vault('imp')">Import</button><button class="${tab=='exp'?'p':''}" onclick="vault('exp')">Export</button></div>`+(tab=="imp"?`<div class="list"><div class="row">Import photos, videos, audio and files from your device gallery.</div><button class="p" onclick="perm()">Import Files</button> <p style="font-size:13px;opacity:.8">${items.length} items stored in Heko</p></div>`:`<div class="list">${items.length?items.map(({k,v})=>`<div class="row"><span style="display:flex;gap:8px;align-items:center">${v.t.startsWith("image")?`<img class="thumb" src="${srcOf(v)}">`:v.t.startsWith("video")?"🎬":v.t.startsWith("audio")?"🎵":"📄"} ${esc(v.n)}</span><span><button onclick="play(${k})">▶ Play</button> <button onclick="shareF(${k})">Save to Gallery</button> <button onclick="exp(${k})">Export</button> <button onclick="rm(${k})">🗑</button></span></div>`).join(""):'<div class="row">Nothing imported yet.</div>'}</div>`)}
+async function perm(){try{navigator.storage&&navigator.storage.persist&&await navigator.storage.persist()}catch(e){}
+modal(`<h3>Permission</h3><p>Heko needs access to your device storage and gallery to import photos, videos and audio.</p>${NATIVE?'<p style="font-size:13px;opacity:.8">Selected files will be moved into Heko and removed from your gallery.</p>':""}<button onclick="closeM()">Deny</button> <button class="p" onclick="allow()">Allow</button>`)}
+function allow(){closeM();if(NATIVE)nativeImport();else $("#pick").click()}
+async function nativeImport(){toast("<b>Heko</b><br>Importing… please wait",60000);
+try{const r=await Heko.pickFiles({deleteOriginals:true}),fs=r.files||[];for(const f of fs)await put({n:f.name,t:f.type||"file",p:f.path});
+$("#toast").classList.remove("on");
+if(fs.length){const d=fs.filter(f=>f.deleted).length;toast(`<b>Heko</b><br>${fs.length} file(s) imported, ${d} removed from gallery.${d<fs.length?" Some originals could not be removed automatically.":""}`,6000);vault("exp")}else vault("imp")}
+catch(e){$("#toast").classList.remove("on");toast("<b>Heko</b><br>Import failed",3000);vault("imp")}}
+$("#pick").onchange=e=>{const fs=[...e.target.files];if(!fs.length)return;window._fs=fs;modal(`<h3>Move ${fs.length} file(s)?</h3><p>Files will be saved permanently inside Heko File Manager.</p><p style="font-size:13px;opacity:.8">Note: web browsers cannot delete originals from your gallery. Delete them manually afterwards, or use a native app build for automatic removal.</p><button onclick="closeM()">Cancel</button> <button class="p" onclick="doImp()">Save to Heko</button>`)};
+async function doImp(){for(const f of window._fs)await put({n:f.name,t:f.type||"file",b:f});$("#pick").value="";closeM();vault("exp")}
+async function nat(k,dl){const x=(await all()).find(o=>o.k===k).v;
+try{const r=await Heko.exportFile({path:x.p,name:x.n,type:x.t==="file"?"":x.t,downloads:dl});toast(`<b>Heko</b><br>Saved to ${esc(r.where)}`,4000)}
+catch(e){toast("<b>Heko</b><br>Could not save this file (needs Android 10 or newer)",4000)}}
+async function exp(k){const x=(await all()).find(o=>o.k===k);if(x.v.p)return nat(k,true);const a=document.createElement("a");a.href=URL.createObjectURL(x.v.b);a.download=x.v.n;a.click()}
+async function rm(k){const x=(await all()).find(o=>o.k===k);if(x&&x.v.p){try{await Heko.removeFile({path:x.v.p})}catch(e){}}await del(k);vault("exp")}
+$("#m").onclick=e=>{if(e.target.id=="m")closeM()};
+async function play(k){const x=(await all()).find(o=>o.k===k).v,u=srcOf(x),t=x.t||"",isM=t.startsWith("video")||t.startsWith("audio");
+const m=t.startsWith("video")?`<video id="pm" src="${u}" controls autoplay playsinline style="width:100%;border-radius:12px"></video>`:t.startsWith("audio")?`<audio id="pm" src="${u}" controls autoplay style="width:100%"></audio>`:t.startsWith("image")?`<img src="${u}" style="width:100%;border-radius:12px">`:`<p>No preview available. Use Export to open this file.</p>`;
+const boost=isM?`<label>Volume boost: <b id="vb">100%</b></label><input type="range" id="vr" min="100" max="400" step="10" value="100">`:"";
+modal(`<h3 style="word-break:break-all">${esc(x.n)}</h3>${m}${boost}<br><button onclick="closeM()">Close</button>`);
+if(isM){try{const el=$("#pm"),ac=new(window.AudioContext||window.webkitAudioContext)(),g=ac.createGain();ac.createMediaElementSource(el).connect(g);g.connect(ac.destination);
+$("#vr").oninput=e=>{g.gain.value=e.target.value/100;$("#vb").textContent=e.target.value+"%";ac.resume()};el.onplay=()=>ac.resume()}catch(e){}}}
+async function shareF(k){const x=(await all()).find(o=>o.k===k).v;if(x.p)return nat(k,false);const f=new File([x.b],x.n,{type:x.b.type});
+try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:x.n});return}}catch(e){return}exp(k)}
+function toast(h,ms){const t=$("#toast");t.innerHTML=h;t.classList.add("on");setTimeout(()=>t.classList.remove("on"),ms)}
+// account
+function boot(){hdr();prof()?loading():signup()}
+function signup(){$("#view").innerHTML=`<div class="card"><h2 style="margin:0">Create your Heko account</h2><p class="sub">Enter your details to get started</p>
+<input id="s0" placeholder="Account name"><div class="two"><input id="s1" placeholder="First name"><input id="s2" placeholder="Last name"></div>
+<div class="two"><input id="s3" placeholder="Age"><input id="s5" placeholder="Phone number"></div>
+<input id="s4" placeholder="Email (any address)"><div class="err" id="e"></div><button class="p" style="width:100%" onclick="sendOtp()">Continue</button></div>`}
+function sendOtp(){const v=i=>$("#s"+i).value.trim();
+if([0,1,2,3,4,5].some(i=>!v(i)))return $("#e").textContent="Please fill in every field";
+window._p={acct:v(0),first:v(1),last:v(2),age:v(3),email:v(4),phone:v(5)};otp()}
+function otp(){window._otp=String(100000+Math.floor(Math.random()*900000));
+$("#view").innerHTML=`<div class="card"><h2 style="margin:0">Verify your number</h2><p class="sub">We are sending a code to ${esc(_p.phone)}</p><input id="o" inputmode="numeric" maxlength="6" placeholder="6-digit code"><div class="err" id="e"></div><button class="p" style="width:100%" onclick="chk()">Verify</button><p style="text-align:center"><a href="#" onclick="otp();return false" style="color:var(--ac)">Send a new code</a></p></div>`;
+setTimeout(()=>toast(`<b>Heko</b> • now<br>Your verification code is <b>${_otp}</b> (demo code, no SMS is sent)`,12000),900)}
+function chk(){if($("#o").value.trim()!==window._otp)return $("#e").textContent="Incorrect code";sset("profile",JSON.stringify(_p));hdr();loading()}
+function loading(){const p=prof(),n=p?p.first:"";
+$("#view").innerHTML=`<div class="card" style="text-align:center"><h2>Welcome${n?", "+esc(n):""}</h2><p class="sub">Setting up Heko File Manager…</p><div class="bar"><i id="b"></i></div></div>`;let w=0;const t=setInterval(()=>{w+=4;$("#b").style.width=w+"%";if(w>=100){clearInterval(t);home()}},100)}
+boot();
+</script></body></html>
